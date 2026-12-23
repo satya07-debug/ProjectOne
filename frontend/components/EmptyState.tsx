@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   Star,
   AlertCircle,
+  Heart,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -58,6 +59,18 @@ export function EmptyCart() {
       title="Your cart is empty"
       description="Start shopping to fill it up. Browse our collection and find something you'll love!"
       actionLabel="Start Shopping"
+      actionHref="/home"
+    />
+  );
+}
+
+export function EmptyWishlist() {
+  return (
+    <EmptyState
+      icon={<Heart className="w-8 h-8 text-[#9CA3AF]" />}
+      title="Your wishlist is empty"
+      description="Save products you love and come back to them later."
+      actionLabel="Browse Products"
       actionHref="/home"
     />
   );

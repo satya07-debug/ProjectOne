@@ -1,18 +1,100 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, ShoppingCart, User, LogOut } from "lucide-react";
+import { Search, ShoppingCart, User, LogOut, Heart } from "lucide-react";
 import { Logo } from "./Logo";
+import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { useCartStore } from "@/store/cartStore";
+import { useWishlistStore } from "@/store/wishlistStore";
 
 export function Header() {
   const router = useRouter();
   const { user, logout, isAuthenticated } = useAuthStore();
-  const { totalItems } = useCartStore();
+  const { totalItems, setCart, clearCart } = useCartStore();
+  const { totalItems: wishlistCount, setWishlist, clearWishlist } = useWishlistStore();
   const [searchQuery, setSearchQuery] = useState("");
+  const [hasMounted, setHasMounted] = useState(false);
+  const showAuthenticated = hasMounted && isAuthenticated;
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hasMounted) return;
+
+    if (!isAuthenticated || user?.account_type !== "buyer") {
+      if (!isAuthenticated) {
+        clearCart();
+        clearWishlist();
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadCartCount = async () => {
+      try {
+        const cartData = await api.get<{
+          items: Array<{
+            id: string;
+            product: {
+              id: string;
+              title: string;
+              price: number;
+              images: string[];
+              stock_quantity: number;
+            };
+            quantity: number;
+            subtotal: number;
+          }>;
+        }>("/api/cart");
+
+        if (cancelled) return;
+
+        setCart(
+          cartData.items.map((item) => ({
+            id: item.id,
+            product: {
+              id: item.product.id,
+              title: item.product.title,
+              price: item.product.price,
+              images: item.product.images || [],
+              stock_quantity: item.product.stock_quantity,
+            },
+            quantity: item.quantity,
+            subtotal: item.subtotal,
+          }))
+        );
+      } catch (error) {
+        console.error("Failed to load cart count:", error);
+      }
+    };
+
+    const loadWishlistCount = async () => {
+      try {
+        const wishlistData = await api.get<{
+          items: Array<{ product: { id: string } }>;
+        }>("/api/wishlist");
+
+        if (cancelled) return;
+
+        setWishlist(wishlistData.items.map((item) => item.product.id));
+      } catch (error) {
+        console.error("Failed to load wishlist count:", error);
+      }
+    };
+
+    loadCartCount();
+    loadWishlistCount();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasMounted, isAuthenticated, user?.account_type, setCart, clearCart, setWishlist, clearWishlist]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +111,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-[#E5E7EB] h-16">
       <div className="container mx-auto px-4 h-full flex items-center justify-between">
-        <Link href={isAuthenticated ? (user?.account_type === "seller" ? "/seller/dashboard" : "/home") : "/"} className="flex items-center">
+        <Link href={showAuthenticated ? (user?.account_type === "seller" ? "/seller/dashboard" : "/home") : "/"} className="flex items-center">
           <Logo />
         </Link>
 
@@ -47,8 +129,22 @@ export function Header() {
         </form>
 
         <div className="flex items-center gap-4">
-          {isAuthenticated ? (
+          {showAuthenticated ? (
             <>
+              {user?.account_type === "buyer" && (
+                <Link
+                  href="/wishlist"
+                  className="relative p-2 hover:bg-[#F3F4F6] rounded-lg transition-colors"
+                >
+                  <Heart className="w-5 h-5 text-[#111827]" />
+                  {wishlistCount > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-[#F59E0B] text-white text-xs font-medium rounded-full w-5 h-5 flex items-center justify-center">
+                      {wishlistCount}
+                    </span>
+                  )}
+                </Link>
+              )}
+
               <Link
                 href="/cart"
                 className="relative p-2 hover:bg-[#F3F4F6] rounded-lg transition-colors"
@@ -77,12 +173,20 @@ export function Header() {
                       Profile
                     </Link>
                     {user?.account_type === "buyer" && (
-                      <Link
-                        href="/orders"
-                        className="block text-sm text-[#6B7280] px-3 py-2 hover:bg-[#F3F4F6] rounded"
-                      >
-                        Orders
-                      </Link>
+                      <>
+                        <Link
+                          href="/wishlist"
+                          className="block text-sm text-[#6B7280] px-3 py-2 hover:bg-[#F3F4F6] rounded"
+                        >
+                          Wishlist
+                        </Link>
+                        <Link
+                          href="/orders"
+                          className="block text-sm text-[#6B7280] px-3 py-2 hover:bg-[#F3F4F6] rounded"
+                        >
+                          Orders
+                        </Link>
+                      </>
                     )}
                     <button
                       onClick={handleLogout}

@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Star, ShoppingCart, Zap } from "lucide-react";
+import { Star, ShoppingCart, Zap, Heart } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { useCartStore } from "@/store/cartStore";
 import { useBuyNowStore } from "@/store/buyNowStore";
+import { useWishlistStore } from "@/store/wishlistStore";
+import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/components/Toast";
 import { StarRating } from "@/components/StarRating";
 import { ReviewCard, RatingDistribution } from "@/components/ReviewCard";
@@ -58,8 +60,12 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [addingToCart, setAddingToCart] = useState(false);
   const [buyingNow, setBuyingNow] = useState(false);
+  const [updatingWishlist, setUpdatingWishlist] = useState(false);
   const { addItem } = useCartStore();
   const { setItem: setBuyNowItem } = useBuyNowStore();
+  const { isAuthenticated } = useAuthStore();
+  const { addProduct, removeProduct, setWishlist } = useWishlistStore();
+  const inWishlist = useWishlistStore((state) => state.productIds.includes(productId));
   
   // Reviews state
   const [reviewsData, setReviewsData] = useState<ReviewsData | null>(null);
@@ -70,6 +76,21 @@ export default function ProductDetailPage() {
     loadProduct();
     loadReviews();
   }, [productId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const loadWishlistStatus = async () => {
+      try {
+        const data = await api.get<{ items: Array<{ product: { id: string } }> }>("/api/wishlist");
+        setWishlist(data.items.map((item) => item.product.id));
+      } catch (error) {
+        console.error("Failed to load wishlist:", error);
+      }
+    };
+
+    loadWishlistStatus();
+  }, [isAuthenticated, productId, setWishlist]);
 
   const loadProduct = async () => {
     try {
@@ -134,6 +155,33 @@ export default function ProductDetailPage() {
       toast.error(error instanceof Error ? error.message : "Failed to add to cart");
     } finally {
       setAddingToCart(false);
+    }
+  };
+
+  const handleWishlistToggle = async () => {
+    if (!product) return;
+
+    if (!isAuthenticated) {
+      router.push(`/login?redirect=${encodeURIComponent(`/product/${product.id}`)}`);
+      return;
+    }
+
+    try {
+      setUpdatingWishlist(true);
+      if (inWishlist) {
+        await api.delete(`/api/wishlist/products/${product.id}`);
+        removeProduct(product.id);
+        toast.success("Removed from wishlist");
+      } else {
+        await api.post("/api/wishlist/items", { product_id: product.id });
+        addProduct(product.id);
+        toast.success("Added to wishlist");
+      }
+    } catch (error) {
+      console.error("Failed to update wishlist:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to update wishlist");
+    } finally {
+      setUpdatingWishlist(false);
     }
   };
 
@@ -299,22 +347,38 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          <div className="flex gap-3">
-            <Button
-              onClick={handleAddToCart}
-              disabled={product.stock_quantity === 0 || addingToCart || buyingNow}
-              isLoading={addingToCart}
-              variant="secondary"
-              className="flex-1"
-            >
-              {!addingToCart && <ShoppingCart className="w-5 h-5 mr-2" />}
-              Add to Cart
-            </Button>
+          <div className="flex flex-col gap-3">
+            <div className="flex gap-3">
+              <Button
+                onClick={handleAddToCart}
+                disabled={product.stock_quantity === 0 || addingToCart || buyingNow}
+                isLoading={addingToCart}
+                variant="secondary"
+                className="flex-1 px-4 whitespace-nowrap"
+              >
+                {!addingToCart && <ShoppingCart className="w-5 h-5 mr-2" />}
+                Add to Cart
+              </Button>
+              <Button
+                onClick={handleWishlistToggle}
+                disabled={updatingWishlist || addingToCart || buyingNow}
+                isLoading={updatingWishlist}
+                variant="secondary"
+                className="flex-1 px-4 whitespace-nowrap"
+              >
+                {!updatingWishlist && (
+                  <Heart
+                    className={`w-5 h-5 mr-2 ${inWishlist ? "fill-[#F59E0B] text-[#F59E0B]" : ""}`}
+                  />
+                )}
+                {inWishlist ? "In Wishlist" : "Add to Wishlist"}
+              </Button>
+            </div>
             <Button
               onClick={handleBuyNow}
               disabled={product.stock_quantity === 0 || addingToCart || buyingNow}
               isLoading={buyingNow}
-              className="flex-1"
+              className="w-full"
             >
               {!buyingNow && <Zap className="w-5 h-5 mr-2" />}
               Buy Now

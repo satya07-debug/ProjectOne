@@ -24,6 +24,11 @@ interface CartState {
   setCart: (items: CartItem[]) => void;
 }
 
+const getCartTotals = (items: CartItem[]) => ({
+  totalItems: items.reduce((sum, i) => sum + i.quantity, 0),
+  totalAmount: items.reduce((sum, i) => sum + i.subtotal, 0),
+});
+
 export const useCartStore = create<CartState>((set) => ({
   items: [],
   totalItems: 0,
@@ -37,14 +42,10 @@ export const useCartStore = create<CartState>((set) => ({
             ? { ...i, quantity: i.quantity + item.quantity, subtotal: (i.quantity + item.quantity) * i.product.price }
             : i
         );
-        const totalItems = updatedItems.reduce((sum, i) => sum + 1, 0);
-        const totalAmount = updatedItems.reduce((sum, i) => sum + i.subtotal, 0);
-        return { items: updatedItems, totalItems, totalAmount };
+        return { items: updatedItems, ...getCartTotals(updatedItems) };
       }
       const updatedItems = [...state.items, item];
-      const totalItems = updatedItems.reduce((sum, i) => sum + 1, 0);
-      const totalAmount = updatedItems.reduce((sum, i) => sum + i.subtotal, 0);
-      return { items: updatedItems, totalItems, totalAmount };
+      return { items: updatedItems, ...getCartTotals(updatedItems) };
     });
   },
   updateQuantity: (itemId, quantity) => {
@@ -52,25 +53,19 @@ export const useCartStore = create<CartState>((set) => ({
       const updatedItems = state.items.map((i) =>
         i.id === itemId ? { ...i, quantity, subtotal: quantity * i.product.price } : i
       );
-      const totalItems = updatedItems.reduce((sum, i) => sum + 1, 0);
-      const totalAmount = updatedItems.reduce((sum, i) => sum + i.subtotal, 0);
-      return { items: updatedItems, totalItems, totalAmount };
+      return { items: updatedItems, ...getCartTotals(updatedItems) };
     });
   },
   removeItem: (itemId) => {
     set((state) => {
       const updatedItems = state.items.filter((i) => i.id !== itemId);
-      const totalItems = updatedItems.reduce((sum, i) => sum + 1, 0);
-      const totalAmount = updatedItems.reduce((sum, i) => sum + i.subtotal, 0);
-      return { items: updatedItems, totalItems, totalAmount };
+      return { items: updatedItems, ...getCartTotals(updatedItems) };
     });
   },
   clearCart: () => {
     set({ items: [], totalItems: 0, totalAmount: 0 });
   },
   setCart: (items) => {
-    const totalItems = items.reduce((sum, i) => sum + 1, 0);
-    const totalAmount = items.reduce((sum, i) => sum + i.subtotal, 0);
-    set({ items, totalItems, totalAmount });
+    set({ items, ...getCartTotals(items) });
   },
 }));

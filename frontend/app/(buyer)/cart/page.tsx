@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight } from "lucide-react";
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Heart } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { useCartStore } from "@/store/cartStore";
+import { useWishlistStore } from "@/store/wishlistStore";
 import { useToast } from "@/components/Toast";
 import { CartItemSkeleton } from "@/components/Skeleton";
 import { EmptyCart } from "@/components/EmptyState";
@@ -51,6 +52,7 @@ function CartContent() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<string | null>(null);
   const { setCart: setStoreCart } = useCartStore();
+  const { addProduct } = useWishlistStore();
   const toast = useToast();
 
   useEffect(() => {
@@ -106,6 +108,22 @@ function CartContent() {
     } catch (error) {
       console.error("Failed to remove item:", error);
       toast.error("Failed to remove item");
+    } finally {
+      setUpdating(null);
+    }
+  };
+
+  const saveForLater = async (item: CartItemData) => {
+    try {
+      setUpdating(item.id);
+      await api.post("/api/wishlist/items", { product_id: item.product.id });
+      addProduct(item.product.id);
+      await api.delete(`/api/cart/items/${item.id}`);
+      await loadCart();
+      toast.success("Saved for later");
+    } catch (error) {
+      console.error("Failed to save item for later:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to save for later");
     } finally {
       setUpdating(null);
     }
@@ -216,6 +234,15 @@ function CartContent() {
                       <Plus className="w-4 h-4" />
                     </button>
                   </div>
+
+                  <button
+                    onClick={() => saveForLater(item)}
+                    disabled={updating === item.id}
+                    className="text-[#6B7280] hover:text-[#111827] text-sm flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <Heart className="w-4 h-4" />
+                    Save for later
+                  </button>
 
                   <button
                     onClick={() => removeItem(item.id)}
