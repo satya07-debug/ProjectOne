@@ -52,6 +52,15 @@ class EmailService:
         Returns:
             True if email sent successfully, False otherwise
         """
+        log_context = {
+            "function": "send_email",
+            "to_email": to_email,
+            "subject": subject,
+            "smtp_configured": self.smtp_configured,
+            "content_length": len(html_content),
+        }
+        logger.info("send_email started", extra=log_context)
+
         if self.smtp_configured:
             try:
                 # Create the email message
@@ -81,21 +90,36 @@ class EmailService:
                     start_tls=True
                 )
                 
-                logger.info(f"✓ Email sent successfully to {to_email}: {subject}")
+                logger.info(
+                    "send_email successful",
+                    extra={**log_context, "sent": True, "mode": "smtp"},
+                )
                 return True
                 
             except aiosmtplib.SMTPException as e:
-                logger.error(f"✗ SMTP error sending email to {to_email}: {str(e)}")
+                logger.error(
+                    "send_email failed",
+                    extra={**log_context, "error": str(e), "error_type": "smtp"},
+                    exc_info=True,
+                )
                 # Log the email content for debugging
                 self._log_email(to_email, subject, html_content, error=str(e))
                 return False
             except Exception as e:
-                logger.error(f"✗ Unexpected error sending email to {to_email}: {str(e)}")
+                logger.error(
+                    "send_email failed",
+                    extra={**log_context, "error": str(e), "error_type": "unexpected"},
+                    exc_info=True,
+                )
                 self._log_email(to_email, subject, html_content, error=str(e))
                 return False
         else:
             # Log email for development (no SMTP configured)
             self._log_email(to_email, subject, html_content)
+            logger.info(
+                "send_email successful",
+                extra={**log_context, "sent": True, "mode": "development"},
+            )
             return True
     
     def _log_email(
@@ -106,6 +130,17 @@ class EmailService:
         error: Optional[str] = None
     ):
         """Log email content to console for development/debugging"""
+        log_context = {
+            "function": "_log_email",
+            "to_email": to_email,
+            "subject": subject,
+            "content_length": len(html_content),
+            "failed": error is not None,
+        }
+        if error:
+            log_context["error"] = error
+        logger.info("_log_email started", extra=log_context)
+
         logger.info("=" * 60)
         if error:
             logger.info(f"⚠ EMAIL FAILED - Error: {error}")
@@ -180,22 +215,30 @@ class EmailService:
     
     async def send_welcome_email(self, email: str, name: str, account_type: str) -> bool:
         """Send welcome email after registration"""
-        subject = "Welcome to Hive! 🎉"
+        log_context = {
+            "function": "send_welcome_email",
+            "email": email,
+            "account_type": account_type,
+        }
+        logger.info("send_welcome_email started", extra=log_context)
+
+        try:
+            subject = "Welcome to Hive! 🎉"
         
-        if account_type == "seller":
-            cta_text = "Start Selling"
-            message = "Start listing your products and reach thousands of buyers across India!"
-            next_steps = """
+            if account_type == "seller":
+                cta_text = "Start Selling"
+                message = "Start listing your products and reach thousands of buyers across India!"
+                next_steps = """
                 <ul style="color: #6B7280; padding-left: 20px; margin: 16px 0;">
                     <li style="margin-bottom: 8px;">Upload your first product</li>
                     <li style="margin-bottom: 8px;">Set up your seller profile</li>
                     <li style="margin-bottom: 8px;">Enable notifications for new orders</li>
                 </ul>
             """
-        else:
-            cta_text = "Start Shopping"
-            message = "Discover amazing products from independent sellers and small businesses!"
-            next_steps = """
+            else:
+                cta_text = "Start Shopping"
+                message = "Discover amazing products from independent sellers and small businesses!"
+                next_steps = """
                 <ul style="color: #6B7280; padding-left: 20px; margin: 16px 0;">
                     <li style="margin-bottom: 8px;">Browse trending products</li>
                     <li style="margin-bottom: 8px;">Save your favorite items</li>
@@ -203,7 +246,7 @@ class EmailService:
                 </ul>
             """
         
-        content = f"""
+            content = f"""
             <h2 style="margin: 0 0 16px; font-size: 24px; font-weight: 600; color: #111827;">
                 Welcome to Hive, {name}! 👋
             </h2>
@@ -227,8 +270,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(email, subject, html)
+            logger.info(
+                "send_welcome_email successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_welcome_email failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
     async def send_order_confirmation(
         self, 
@@ -239,10 +294,20 @@ class EmailService:
         items: list
     ) -> bool:
         """Send order confirmation to buyer after checkout"""
-        subject = f"Order Confirmed! #{order_id[:8].upper()}"
+        log_context = {
+            "function": "send_order_confirmation",
+            "buyer_email": buyer_email,
+            "order_id": order_id,
+            "total_amount": total_amount,
+            "item_count": len(items),
+        }
+        logger.info("send_order_confirmation started", extra=log_context)
+
+        try:
+            subject = f"Order Confirmed! #{order_id[:8].upper()}"
         
-        items_html = "".join([
-            f"""
+            items_html = "".join([
+                f"""
             <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #E5E7EB;">
                     <span style="color: #111827; font-weight: 500;">{item['title']}</span>
@@ -254,12 +319,12 @@ class EmailService:
                 </td>
             </tr>
             """
-            for item in items
-        ])
+                for item in items
+            ])
         
-        subtotal = total_amount - 50  # Shipping is ₹50
+            subtotal = total_amount - 50  # Shipping is ₹50
         
-        content = f"""
+            content = f"""
             <h2 style="margin: 0 0 8px; font-size: 24px; font-weight: 600; color: #111827;">
                 Order Confirmed! ✅
             </h2>
@@ -308,8 +373,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(buyer_email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(buyer_email, subject, html)
+            logger.info(
+                "send_order_confirmation successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_order_confirmation failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
     async def send_new_order_notification(
         self, 
@@ -320,10 +397,19 @@ class EmailService:
         items: list
     ) -> bool:
         """Send new order notification to seller when buyer places an order"""
-        subject = f"🔔 New Order Received! #{order_id[:8].upper()}"
+        log_context = {
+            "function": "send_new_order_notification",
+            "seller_email": seller_email,
+            "order_id": order_id,
+            "item_count": len(items),
+        }
+        logger.info("send_new_order_notification started", extra=log_context)
+
+        try:
+            subject = f"🔔 New Order Received! #{order_id[:8].upper()}"
         
-        items_html = "".join([
-            f"""
+            items_html = "".join([
+                f"""
             <tr>
                 <td style="padding: 10px 0; border-bottom: 1px solid #E5E7EB; color: #111827;">
                     {item['title']}
@@ -333,10 +419,10 @@ class EmailService:
                 </td>
             </tr>
             """
-            for item in items
-        ])
+                for item in items
+            ])
         
-        content = f"""
+            content = f"""
             <div style="background: #FEF3C7; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
                 <p style="margin: 0; font-size: 16px; font-weight: 600; color: #92400E;">
                     🔔 New Order Requires Action
@@ -379,8 +465,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(seller_email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(seller_email, subject, html)
+            logger.info(
+                "send_new_order_notification successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_new_order_notification failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
     async def send_shipping_notification(
         self, 
@@ -390,9 +488,18 @@ class EmailService:
         tracking_number: str
     ) -> bool:
         """Send shipping notification to buyer when seller ships the order"""
-        subject = f"🚚 Your Order is On Its Way! #{order_id[:8].upper()}"
+        log_context = {
+            "function": "send_shipping_notification",
+            "buyer_email": buyer_email,
+            "order_id": order_id,
+            "tracking_number": tracking_number,
+        }
+        logger.info("send_shipping_notification started", extra=log_context)
+
+        try:
+            subject = f"🚚 Your Order is On Its Way! #{order_id[:8].upper()}"
         
-        content = f"""
+            content = f"""
             <div style="text-align: center; margin-bottom: 32px;">
                 <div style="font-size: 48px; margin-bottom: 16px;">📦</div>
                 <h2 style="margin: 0; font-size: 24px; font-weight: 600; color: #111827;">
@@ -441,8 +548,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(buyer_email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(buyer_email, subject, html)
+            logger.info(
+                "send_shipping_notification successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_shipping_notification failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
     async def send_out_of_stock_alert(
         self, 
@@ -452,9 +571,18 @@ class EmailService:
         product_id: str
     ) -> bool:
         """Send out of stock alert to seller when a product reaches zero inventory"""
-        subject = f"⚠️ Stock Alert: {product_title} is Out of Stock"
+        log_context = {
+            "function": "send_out_of_stock_alert",
+            "seller_email": seller_email,
+            "product_id": product_id,
+            "product_title": product_title,
+        }
+        logger.info("send_out_of_stock_alert started", extra=log_context)
+
+        try:
+            subject = f"⚠️ Stock Alert: {product_title} is Out of Stock"
         
-        content = f"""
+            content = f"""
             <div style="background: #FEE2E2; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
                 <table role="presentation" style="width: 100%;">
                     <tr>
@@ -506,8 +634,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(seller_email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(seller_email, subject, html)
+            logger.info(
+                "send_out_of_stock_alert successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_out_of_stock_alert failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
     async def send_order_delivered_notification(
         self, 
@@ -516,9 +656,17 @@ class EmailService:
         order_id: str
     ) -> bool:
         """Send delivery confirmation to buyer (optional - for future use)"""
-        subject = f"✅ Your Order Has Been Delivered! #{order_id[:8].upper()}"
+        log_context = {
+            "function": "send_order_delivered_notification",
+            "buyer_email": buyer_email,
+            "order_id": order_id,
+        }
+        logger.info("send_order_delivered_notification started", extra=log_context)
+
+        try:
+            subject = f"✅ Your Order Has Been Delivered! #{order_id[:8].upper()}"
         
-        content = f"""
+            content = f"""
             <div style="text-align: center; margin-bottom: 32px;">
                 <div style="font-size: 48px; margin-bottom: 16px;">🎉</div>
                 <h2 style="margin: 0; font-size: 24px; font-weight: 600; color: #111827;">
@@ -546,8 +694,20 @@ class EmailService:
             </p>
         """
         
-        html = self._get_base_template(content)
-        return await self.send_email(buyer_email, subject, html)
+            html = self._get_base_template(content)
+            sent = await self.send_email(buyer_email, subject, html)
+            logger.info(
+                "send_order_delivered_notification successful",
+                extra={**log_context, "sent": sent},
+            )
+            return sent
+        except Exception as e:
+            logger.error(
+                "send_order_delivered_notification failed",
+                extra={**log_context, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
 
 # Singleton instance
